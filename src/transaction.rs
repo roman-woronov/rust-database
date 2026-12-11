@@ -1,15 +1,25 @@
-use crate::Database;
+use crate::{Database, Value};
 use std::collections::HashMap;
+
+
+
+#[derive(Debug)]
+pub enum CommitErr {
+    Conflict,
+}
+
+// #[derive(Debug)]
+// enum Pending{
+//     Write(Value),
+//     Delete,
+// }
 
 #[derive(Debug)]
 pub struct Transaction {
     db: Database,
-    pending: HashMap<String, Option<String>>,
+    pending: HashMap<String, Option<Value>>,
     reads: HashMap<String, Option<u64>>,
 }
-
-// SELECT * FROM table where id = 1;
-//
 
 impl Database {
     pub fn begin(&self) -> Transaction {
@@ -21,20 +31,20 @@ impl Database {
     }
 }
 
-#[derive(Debug)]
-pub enum CommitErr {
-    Conflict,
-}
 
 impl Transaction {
-    pub fn set(&mut self, key: String, value: String) {
+    pub fn set(&mut self, key: String, value: Value) {
         self.pending.insert(key, Some(value));
     }
 
-    pub fn get(&mut self, key: &str) -> Option<String> {
+
+    pub fn get(&mut self, key: &str) -> Option<Value> {
         match self.pending.get(key) {
+            //found, contains something
             Some(Some(v)) => Some(v.clone()),
+            //found, but contains NULL
             Some(None) => None,
+            // value wasn't found
             None => {
                 let found = self.db.get_versioned(key);
 

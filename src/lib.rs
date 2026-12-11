@@ -1,12 +1,24 @@
 mod transaction;
+mod lexer;
+
 use std::collections::HashMap;
 
 use std::sync::{Arc, Mutex};
-
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value{
+    Int(i64),
+    Text(String),
+}
 
 #[derive(Debug, Clone)]
-struct Database {
-    data: Arc<Mutex<HashMap<String, (u64, String)>>>,
+pub struct Database {
+    data: Arc<Mutex<HashMap<String, (u64, Value)>>>,
+}
+
+impl Default for Database {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Database {
@@ -16,7 +28,7 @@ impl Database {
         }
     }
 
-    pub fn insert(&self, key: String, value: String) {
+    pub fn insert(&self, key: String, value: Value) {
         let mut lock = self.data.lock().unwrap();
 
         let next_version = match lock.get(&key) {
@@ -27,7 +39,8 @@ impl Database {
         lock.insert(key, (next_version, value));
     }
 
-    pub fn get(&self, key: &str) -> Option<String> {
+    pub fn get(&self, key: &str) -> Option<Value> {
+
         self.get_versioned(key).map(|(_, v)| v)
     }
 
@@ -36,12 +49,11 @@ impl Database {
         lock.remove(key);
     }
 
-    pub fn get_versioned(&self, key: &str) -> Option<(u64, String)> {
+    pub fn get_versioned(&self, key: &str) -> Option<(u64, Value)> {
         let lock = self.data.lock().unwrap();
 
-        lock.get(key).map(|(ver, val)| (*ver, val.clone()))
+        lock.get(key).cloned()
     }
-
 }
 
 #[cfg(test)]
@@ -49,13 +61,17 @@ mod tests {
 
     use super::*;
 
+    fn text(s: &str) -> Value {
+        Value::Text(s.to_string())
+    }
+
     #[test]
     fn test_insert_and_get() {
         let db = Database::new();
 
-        db.insert("k".to_string(), "v".to_string());
+        db.insert("k".to_string(), text("v"));
 
-        assert_eq!(db.get("k"), Some("v".to_string()))
+        assert_eq!(db.get("k"), Some(text("v")))
     }
 
     #[test]
@@ -63,10 +79,10 @@ mod tests {
         let db = Database::new();
 
         let mut tnx = db.begin();
-        tnx.set("k".to_string(), "v".to_string());
+        tnx.set("k".to_string(), text("v"));
         tnx.commit().unwrap();
 
-        assert!(db.get("k") == Some("v".to_string()))
+        assert_eq!(db.get("k"), Some(text("v")))
     }
 
     #[test]
@@ -75,7 +91,7 @@ mod tests {
 
         {
             let mut tnx = db.begin();
-            tnx.set("k".to_string(), "v".to_string());
+            tnx.set("k".to_string(), text("v"));
         }
         assert_eq!(db.get("k"), None);
     }
@@ -86,13 +102,13 @@ mod tests {
         let mut t1 = db.begin();
         let mut t2 = db.begin();
 
-        t1.set("k".to_string(), "1".to_string());
-        t2.set("k".to_string(), "2".to_string());
+        t1.set("k".to_string(), Value::Int(1));
+        t2.set("k".to_string(), Value::Int(2));
 
         t1.commit().unwrap();
         t2.commit().unwrap();
 
-        assert_eq!(db.get("k"), Some("2".to_string()));
+        assert_eq!(db.get("k"), Some(Value::Int(2)));
     }
 
     #[test]
@@ -101,7 +117,7 @@ mod tests {
         use std::thread;
 
         let db = Database::new();
-        db.insert("counter".to_string(), "0".to_string());
+        db.insert("counter".to_string(), Value::Int(0));
 
         let n_threads = 100;
         let per_thread = 1000;
@@ -113,9 +129,11 @@ mod tests {
             handles.push(thread::spawn(move || {
                 for _ in 0..per_thread {
                     let mut tnx = d.begin();
-                    let mut val: i32 = tnx.get("counter").unwrap().parse::<i32>().unwrap();
-                    val += 1;
-                    tnx.set("counter".to_string(), val.to_string());
+                    let val = match tnx.get("counter") {
+                        Some(Value::Int(n)) => n,
+                        other => panic!("counter should be an Int, got {other:?}"),
+                    };
+                    tnx.set("counter".to_string(), Value::Int(val + 1));
 
                     tnx.commit();
                 }
@@ -126,7 +144,10 @@ mod tests {
             h.join().unwrap();
         }
 
-        let got: i32 = db.get("counter").unwrap().parse().unwrap();
+        let got = match db.get("counter") {
+            Some(Value::Int(n)) => n,
+            other => panic!("counter should be an Int, got {other:?}"),
+        };
         let expected = n_threads * per_thread;
         println!("expected {expected},got {got}");
         assert_eq!(expected, got);
