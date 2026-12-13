@@ -1,21 +1,18 @@
-
-
 #[derive(Debug)]
-enum ParseError{
+enum ParseError {
     UnexpectedToken(Token),
     UnexpectedEnd,
 }
 
 #[derive(Debug)]
-enum TokenizeError{
+enum TokenizeError {
     UnsupportedChar(char),
     IntOverflow,
     EmptyString,
 }
 
-
 #[derive(Debug, PartialEq)]
-enum Token{
+enum Token {
     SELECT,
     INSERT,
     UPDATE,
@@ -24,32 +21,26 @@ enum Token{
     Number(i64),
 }
 
-struct Lexer{
-    original_str : String,
-    tokens : Vec<Token>,
-
+struct Lexer {
+    original_str: String,
+    tokens: Vec<Token>,
 }
 
-impl Lexer{
-
-    fn new(original_str : String) -> Lexer{
-        Lexer{
+impl Lexer {
+    fn new(original_str: String) -> Lexer {
+        Lexer {
             original_str,
-            tokens : Vec::new(),
+            tokens: Vec::new(),
         }
     }
 
     fn map_token(str: String) -> Result<Token, TokenizeError> {
-
-
         if str.chars().all(|c| c.is_ascii_digit()) {
-            return match str.parse::<i64>(){
+            return match str.parse::<i64>() {
                 Ok(i) => Ok(Token::Number(i)),
                 Err(_) => Err(TokenizeError::IntOverflow),
-            }
+            };
         }
-
-
 
         let token = match str.to_ascii_uppercase().as_str() {
             "SELECT" => Token::SELECT,
@@ -59,76 +50,60 @@ impl Lexer{
             _ => Token::Ident(str),
         };
         Ok(token)
-
     }
 
-
-    fn tokenize(input : String) -> Result<Vec<Token>, TokenizeError>{
+    fn tokenize(input: String) -> Result<Vec<Token>, TokenizeError> {
         let mut chars = input.trim().chars().peekable();
-        let mut tokens : Vec<Token> = Vec::new();
+        let mut tokens: Vec<Token> = Vec::new();
         let mut current_word = String::new();
 
-
-        if input.trim().is_empty(){
+        if input.trim().is_empty() {
             return Err(TokenizeError::EmptyString);
         }
 
-
+        //WIP
+        //change to for loop?
         while true {
-
             let ch = chars.next();
 
-            if ch == None {
-
-                if !current_word.is_empty() {
-                    match Self::map_token(current_word.clone()) {
-                        Ok(n) => tokens.push(n),
-                        Err(e) => return Err(e),
+            match ch {
+                Some(ch) => match ch {
+                    ch if ch.is_alphanumeric() || ch == '_' => {
+                        current_word.push(ch.clone());
                     }
-                }
 
-                current_word.clear();
-                break;
-            }
+                    ch if ch.is_whitespace() => {
+                        if !current_word.is_empty() {
+                            match Self::map_token(current_word.clone()) {
+                                Ok(n) => tokens.push(n),
+                                Err(e) => return Err(e),
+                            }
+                            current_word.clear();
+                        } else {
+                            continue;
+                        }
+                    }
 
-            match ch.unwrap() {
-                ch if ch.is_alphanumeric() || ch == '_' => {
-
-                    current_word.push(ch.clone());
-                }
-
-                ch if ch.is_whitespace() =>{
-
-                    if !current_word.is_empty(){
-
-                        match Self::map_token(current_word.clone()){
+                    _ => {
+                        return Err(TokenizeError::UnsupportedChar(ch.clone()));
+                    }
+                },
+                None => {
+                    if !current_word.is_empty() {
+                        match Self::map_token(current_word.clone()) {
                             Ok(n) => tokens.push(n),
                             Err(e) => return Err(e),
                         }
-                        current_word.clear();
-                    }
-                    else{
-                        continue;
                     }
 
+                    current_word.clear();
+                    break;
                 }
-
-
-                _ => { return Err(TokenizeError::UnsupportedChar(ch.unwrap().clone())); }
-                
-
             }
-
         }
 
-
         Ok(tokens)
-
     }
-
-
-
-
 }
 
 #[cfg(test)]
@@ -368,10 +343,7 @@ mod tests {
 
     #[test]
     fn insert_line() {
-        assert_eq!(
-            lex("INSERT age 42"),
-            vec![INSERT, ident("age"), Number(42)]
-        );
+        assert_eq!(lex("INSERT age 42"), vec![INSERT, ident("age"), Number(42)]);
     }
 
     #[test]
@@ -381,10 +353,7 @@ mod tests {
 
     #[test]
     fn update_line() {
-        assert_eq!(
-            lex("UPDATE age 43"),
-            vec![UPDATE, ident("age"), Number(43)]
-        );
+        assert_eq!(lex("UPDATE age 43"), vec![UPDATE, ident("age"), Number(43)]);
     }
 
     #[test]
