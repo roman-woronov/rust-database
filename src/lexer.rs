@@ -1,8 +1,3 @@
-#[derive(Debug)]
-enum ParseError {
-    UnexpectedToken(Token),
-    UnexpectedEnd,
-}
 
 #[derive(Debug)]
 enum TokenizeError {
@@ -12,7 +7,7 @@ enum TokenizeError {
 }
 
 #[derive(Debug, PartialEq)]
-enum Token {
+pub enum Token {
     SELECT,
     INSERT,
     UPDATE,
