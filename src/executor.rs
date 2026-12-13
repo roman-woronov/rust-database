@@ -15,7 +15,15 @@ impl Executor {
     fn new() -> Executor {
         Executor {}
     }
-    fn execute(statement: Vec<Statement>) -> Result<ExecutionResult, ExecutionError> {
+
+    fn exec_select(args : Vec<String>){
+        print!()
+    }
+
+    fn execute(statement: Statement) -> Result<ExecutionResult, ExecutionError> {
+
+        match statement {
+            Statement::Select {  } => {} }
         Ok(ExecutionResult::Ok)
     }
 }

@@ -6,7 +6,7 @@ enum TokenizeError {
     EmptyString,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Token {
     SELECT,
     INSERT,

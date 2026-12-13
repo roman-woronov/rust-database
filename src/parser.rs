@@ -1,9 +1,14 @@
 use crate::lexer::Token;
+use crate::lexer::Token::Ident;
+use std::iter::Peekable;
+use std::vec::IntoIter;
+use crate::parser::ParseError::{UnexpectedEnd, UnexpectedToken};
 
 #[derive(Debug)]
 enum ParseError {
     UnexpectedToken(Token),
     UnexpectedEnd(usize), //end index
+    EmptyInput,
 }
 #[derive(Debug)]
 pub enum Statement {
@@ -11,34 +16,43 @@ pub enum Statement {
 }
 
 struct Parser {
-    statements: Vec<Statement>,
+    tokens: Vec<Token>,
+    pos: usize,
 }
 
 impl Parser {
-    fn new() -> Parser {
-        Parser { statements: vec![] }
+    fn new(tokens: Vec<Token>) -> Parser {
+        Parser { tokens, pos: 0 }
     }
 
-    fn translate(tokens: Vec<Token>) -> Result<Vec<Statement>, ParseError> {
-        let mut statements: Vec<Statement> = Vec::new();
+    fn op_select(&mut self) -> Result<Statement, ParseError> {
+        let mut i = 1;
+        let mut idents: Vec<String> = Vec::new();
 
-        for (idx, token) in tokens.iter().enumerate() {
-            match token {
-                Token::SELECT => match tokens.get(idx + 1) {
-                    Some(Token::Ident(name)) => {
-                        statements.push(Statement::Select {
-                            keys: vec![name.to_string()],
-                        });
-                    }
-                    _ => return Err(ParseError::UnexpectedEnd(idx)),
-                },
+        while let Some(Token::Ident(name)) = self.tokens.get(i) {
+            idents.push(name.clone());
+            i += 1;
+        }
+        if idents.is_empty() {
+            return Err(ParseError::EmptyInput);
+        }
+        Ok(Statement::Select { keys: idents })
+    }
+
+    fn translate(&mut self) -> Result<Statement, ParseError> {
+
+        match self.tokens.get(0) {
+            Some(token) => match token {
+                Token::SELECT => {return self.op_select()  },
                 Token::INSERT => {}
                 Token::UPDATE => {}
                 Token::DELETE => {}
-                Token::Ident(_) => {}
-                Token::Number(_) => {}
-            }
+                Token::Ident(name) => {}
+                Token::Number(num) => {}
+            },
+            None => return Err(ParseError::EmptyInput),
         }
-        Ok(statements)
+
+        Err(UnexpectedEnd(self.pos))
     }
 }
