@@ -1,11 +1,11 @@
 use crate::lexer::Token;
 use crate::lexer::Token::Ident;
+use crate::parser::ParseError::{UnexpectedEnd, UnexpectedToken};
 use std::iter::Peekable;
 use std::vec::IntoIter;
-use crate::parser::ParseError::{UnexpectedEnd, UnexpectedToken};
 
 #[derive(Debug)]
-enum ParseError {
+pub enum ParseError {
     UnexpectedToken(Token),
     UnexpectedEnd(usize), //end index
     EmptyInput,
@@ -15,13 +15,14 @@ pub enum Statement {
     Select { keys: Vec<String> },
 }
 
-struct Parser {
+#[derive(Debug, Clone)]
+pub(crate) struct Parser {
     tokens: Vec<Token>,
     pos: usize,
 }
 
 impl Parser {
-    fn new(tokens: Vec<Token>) -> Parser {
+    pub(crate) fn new(tokens: Vec<Token>) -> Parser {
         Parser { tokens, pos: 0 }
     }
 
@@ -39,11 +40,10 @@ impl Parser {
         Ok(Statement::Select { keys: idents })
     }
 
-    fn translate(&mut self) -> Result<Statement, ParseError> {
-
+    pub(crate) fn translate(&mut self) -> Result<Statement, ParseError> {
         match self.tokens.get(0) {
             Some(token) => match token {
-                Token::SELECT => {return self.op_select()  },
+                Token::SELECT => return self.op_select(),
                 Token::INSERT => {}
                 Token::UPDATE => {}
                 Token::DELETE => {}

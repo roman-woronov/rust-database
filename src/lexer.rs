@@ -1,6 +1,5 @@
-
 #[derive(Debug)]
-enum TokenizeError {
+pub(crate) enum TokenizeError {
     UnsupportedChar(char),
     IntOverflow,
     EmptyString,
@@ -16,13 +15,14 @@ pub enum Token {
     Number(i64),
 }
 
-struct Lexer {
+#[derive(Clone, Debug)]
+pub(crate) struct Lexer {
     original_str: String,
     tokens: Vec<Token>,
 }
 
 impl Lexer {
-    fn new(original_str: String) -> Lexer {
+    pub(crate) fn new(original_str: String) -> Lexer {
         Lexer {
             original_str,
             tokens: Vec::new(),
@@ -47,7 +47,7 @@ impl Lexer {
         Ok(token)
     }
 
-    fn tokenize(input: String) -> Result<Vec<Token>, TokenizeError> {
+    pub(crate) fn tokenize(input: String) -> Result<Vec<Token>, TokenizeError> {
         let mut chars = input.trim().chars().peekable();
         let mut tokens: Vec<Token> = Vec::new();
         let mut current_word = String::new();

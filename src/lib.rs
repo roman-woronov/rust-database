@@ -1,13 +1,27 @@
-mod transaction;
-mod lexer;
 mod executor;
+mod lexer;
 mod parser;
+mod transaction;
 
 use std::collections::HashMap;
 
+use crate::executor::{ExecutionError, ExecutionResult, Executor};
+use crate::lexer::{Lexer, Token, TokenizeError};
+use crate::parser::{ParseError, Parser, Statement};
 use std::sync::{Arc, Mutex};
+
+#[derive(Debug)]
+pub enum QueryError {
+    TokenizeError(TokenizeError),
+    ParseError(ParseError),
+    ExecutionError(ExecutionError),
+}
+#[derive(Debug)]
+pub enum QuerySuccess {
+    Success, //WIP
+}
 #[derive(Debug, Clone, PartialEq)]
-pub enum Value{
+pub enum Value {
     Int(i64),
     Text(String),
 }
@@ -42,7 +56,6 @@ impl Database {
     }
 
     pub fn get(&self, key: &str) -> Option<Value> {
-
         self.get_versioned(key).map(|(_, v)| v)
     }
 
@@ -55,6 +68,27 @@ impl Database {
         let lock = self.data.lock().unwrap();
 
         lock.get(key).cloned()
+    }
+
+    pub fn run_query(&self, command: String) -> Result<QuerySuccess, QueryError> {
+        match Lexer::tokenize(command) {
+            Ok(tokens) => {
+                let mut parser = Parser::new(tokens);
+                let command = parser.translate();
+
+                match command {
+                    Ok(statement) => {
+                        let executor = Executor::new(self.clone());
+                        match executor.execute(statement) {
+                            Ok(_) => Ok(QuerySuccess::Success),
+                            Err(error) => Err(QueryError::ExecutionError(error)),
+                        }
+                    }
+                    Err(e) => Err(QueryError::ParseError(e)),
+                }
+            }
+            Err(e) => Err(QueryError::TokenizeError(e)),
+        }
     }
 }
 

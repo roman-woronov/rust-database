@@ -1,4 +1,4 @@
-use rust_database::{Database, Value};
+use rust_database::{Database, QueryError, QuerySuccess, Value};
 
 fn main() {
     let db = Database::new();
@@ -6,9 +6,13 @@ fn main() {
     let mut tx = db.begin();
     tx.set("name".to_string(), Value::Text("alice".to_string()));
 
-    println!("inside tx {:?}", tx.get("name"));
-    println!("outside tx: {:?}", db.get("name"));
-
     tx.commit().unwrap();
-    println!("after commit: {:?}", db.get("name"));
+    match db.run_query("select name".to_string()) {
+        Ok(_) => {
+            println!("Query was successfully executed");
+        }
+        Err(e) => {
+            eprintln!("{:#?}", e);
+        }
+    };
 }
