@@ -1,8 +1,12 @@
 use crate::parser::Statement;
+use crate::transaction::CommitErr;
 use crate::{Database, Value};
+use std::num::ParseIntError;
 
 #[derive(Debug)]
-pub enum ExecutionError {}
+pub enum ExecutionError {
+    CommitFailed(CommitErr),
+}
 
 #[derive(Debug)]
 pub enum ExecutionResult {
@@ -33,9 +37,23 @@ impl Executor {
         }
     }
 
+    fn exec_insert(&self, key: String, value: String) -> Result<(), ExecutionError> {
+        let mut tx = self.db.begin();
+
+        match value.parse::<i64>() {
+            Ok(num) => tx.set(key, Value::Int(num)),
+            Err(_) => tx.set(key, Value::Text(value)),
+        }
+        match tx.commit() {
+            Ok(_) => Ok(()),
+            Err(e) => Err(ExecutionError::CommitFailed(e)),
+        }
+    }
+
     pub(crate) fn execute(&self, statement: Statement) -> Result<ExecutionResult, ExecutionError> {
         match statement {
             Statement::Select { keys } => self.exec_select(keys),
+            Statement::Insert { key, value } => self.exec_insert(key, value)?,
         }
         Ok(ExecutionResult::Ok)
     }

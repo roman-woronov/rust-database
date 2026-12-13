@@ -13,6 +13,7 @@ pub enum ParseError {
 #[derive(Debug)]
 pub enum Statement {
     Select { keys: Vec<String> },
+    Insert { key: String, value: String },
 }
 
 #[derive(Debug, Clone)]
@@ -35,16 +36,48 @@ impl Parser {
             i += 1;
         }
         if idents.is_empty() {
-            return Err(ParseError::EmptyInput);
+            return match self.tokens.get(i) {
+                Some(token) => Err(UnexpectedToken(token.clone())),
+                None => Err(UnexpectedEnd(i)),
+            };
         }
         Ok(Statement::Select { keys: idents })
+    }
+    fn op_insert(&mut self) -> Result<Statement, ParseError> {
+        let mut key: String = "".to_string();
+        let mut value: String = "".to_string();
+
+        match self.tokens.get(1) {
+            Some(k) => {
+                key = match k {
+                    Ident(str) => str.clone(),
+                    _ => return Err(ParseError::UnexpectedToken(k.clone())),
+                }
+            }
+            None => {
+                return Err(ParseError::UnexpectedEnd(1));
+            }
+        }
+
+        match self.tokens.get(2) {
+            Some(v) => {
+                value = match v {
+                    Ident(str) => str.clone(),
+                    Token::Number(num) => num.to_string(),
+                    _ => return Err(ParseError::UnexpectedToken(v.clone())),
+                }
+            }
+            None => return Err(UnexpectedEnd(2)),
+        }
+
+        Ok(Statement::Insert { key, value })
     }
 
     pub(crate) fn translate(&mut self) -> Result<Statement, ParseError> {
         match self.tokens.get(0) {
             Some(token) => match token {
                 Token::SELECT => return self.op_select(),
-                Token::INSERT => {}
+                Token::INSERT => return self.op_insert(),
                 Token::UPDATE => {}
                 Token::DELETE => {}
                 Token::Ident(name) => {}
