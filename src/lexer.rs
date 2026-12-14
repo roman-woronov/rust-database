@@ -11,6 +11,10 @@ pub enum Token {
     INSERT,
     UPDATE,
     DELETE,
+    FROM,
+    INTO,
+    CREATE,
+    TABLE,
     Ident(String),
     Number(i64),
 }
@@ -42,59 +46,39 @@ impl Lexer {
             "INSERT" => Token::INSERT,
             "UPDATE" => Token::UPDATE,
             "DELETE" => Token::DELETE,
+            "FROM" => Token::FROM,
+            "INTO" => Token::INTO,
+            "CREATE" => Token::CREATE,
+            "TABLE" => Token::TABLE,
             _ => Token::Ident(str),
         };
         Ok(token)
     }
 
     pub(crate) fn tokenize(input: String) -> Result<Vec<Token>, TokenizeError> {
-        let mut chars = input.trim().chars().peekable();
-        let mut tokens: Vec<Token> = Vec::new();
-        let mut current_word = String::new();
-
-        if input.trim().is_empty() {
+        let input = input.trim();
+        if input.is_empty() {
             return Err(TokenizeError::EmptyString);
         }
 
-        //WIP
-        //change to for loop?
-        while true {
-            let ch = chars.next();
+        let mut tokens: Vec<Token> = Vec::new();
+        let mut current_word = String::new();
 
+        for ch in input.chars() {
             match ch {
-                Some(ch) => match ch {
-                    ch if ch.is_alphanumeric() || ch == '_' => {
-                        current_word.push(ch.clone());
-                    }
+                ch if ch.is_alphanumeric() || ch == '_' => current_word.push(ch),
 
-                    ch if ch.is_whitespace() => {
-                        if !current_word.is_empty() {
-                            match Self::map_token(current_word.clone()) {
-                                Ok(n) => tokens.push(n),
-                                Err(e) => return Err(e),
-                            }
-                            current_word.clear();
-                        } else {
-                            continue;
-                        }
-                    }
-
-                    _ => {
-                        return Err(TokenizeError::UnsupportedChar(ch.clone()));
-                    }
-                },
-                None => {
+                ch if ch.is_whitespace() => {
                     if !current_word.is_empty() {
-                        match Self::map_token(current_word.clone()) {
-                            Ok(n) => tokens.push(n),
-                            Err(e) => return Err(e),
-                        }
+                        tokens.push(Self::map_token(std::mem::take(&mut current_word))?);
                     }
-
-                    current_word.clear();
-                    break;
                 }
+
+                _ => return Err(TokenizeError::UnsupportedChar(ch)),
             }
+        }
+        if !current_word.is_empty() {
+            tokens.push(Self::map_token(current_word)?);
         }
 
         Ok(tokens)

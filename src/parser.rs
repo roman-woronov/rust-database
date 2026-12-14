@@ -7,13 +7,20 @@ use std::vec::IntoIter;
 #[derive(Debug)]
 pub enum ParseError {
     UnexpectedToken(Token),
-    UnexpectedEnd(usize), //end index
+    UnexpectedEnd(Token),
     EmptyInput,
 }
 #[derive(Debug)]
 pub enum Statement {
-    Select { table: String, keys: Vec<String> },
-    Insert { table: String, key: String, value: String },
+    Select {
+        table: String,
+        keys: Vec<String>,
+    },
+    Insert {
+        table: String,
+        key: String,
+        value: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -27,6 +34,15 @@ impl Parser {
         Parser { tokens, pos: 0 }
     }
 
+    fn error_at(&self, i: usize) -> ParseError {
+        if let Some(token) = self.tokens.get(i) {
+            return UnexpectedToken(token.clone());
+        }
+        match self.tokens.last() {
+            Some(last) => UnexpectedEnd(last.clone()),
+            None => ParseError::EmptyInput,
+        }
+    }
     fn op_select(&mut self) -> Result<Statement, ParseError> {
         let mut i = 1;
         let mut idents: Vec<String> = Vec::new();
@@ -36,41 +52,57 @@ impl Parser {
             i += 1;
         }
         if idents.is_empty() {
-            return match self.tokens.get(i) {
-                Some(token) => Err(UnexpectedToken(token.clone())),
-                None => Err(UnexpectedEnd(i)),
-            };
+            return Err(self.error_at(i));
         }
-        Ok(Statement::Select { keys: idents })
+
+        if self.tokens.get(i) != Some(&Token::FROM) {
+            return Err(self.error_at(i));
+        }
+        i += 1;
+
+        let Some(Token::Ident(table_name)) = self.tokens.get(i) else {
+            return Err(self.error_at(i));
+        };
+        i += 1;
+
+        if let Some(token) = self.tokens.get(i) {
+            return Err(UnexpectedToken(token.clone()));
+        }
+
+        Ok(Statement::Select {
+            table: table_name.clone(),
+            keys: idents,
+        })
     }
+
     fn op_insert(&mut self) -> Result<Statement, ParseError> {
-        let mut key: String = "".to_string();
-        let mut value: String = "".to_string();
-
-        match self.tokens.get(1) {
-            Some(k) => {
-                key = match k {
-                    Ident(str) => str.clone(),
-                    _ => return Err(ParseError::UnexpectedToken(k.clone())),
-                }
-            }
-            None => {
-                return Err(ParseError::UnexpectedEnd(1));
-            }
+        if self.tokens.get(1) != Some(&Token::INTO) {
+            return Err(self.error_at(1));
         }
 
-        match self.tokens.get(2) {
-            Some(v) => {
-                value = match v {
-                    Ident(str) => str.clone(),
-                    Token::Number(num) => num.to_string(),
-                    _ => return Err(ParseError::UnexpectedToken(v.clone())),
-                }
-            }
-            None => return Err(UnexpectedEnd(2)),
+        let Some(Ident(table)) = self.tokens.get(2) else {
+            return Err(self.error_at(2));
+        };
+
+        let Some(Ident(key)) = self.tokens.get(3) else {
+            return Err(self.error_at(3));
+        };
+
+        let value = match self.tokens.get(4) {
+            Some(Ident(str)) => str.clone(),
+            Some(Token::Number(num)) => num.to_string(),
+            _ => return Err(self.error_at(4)),
+        };
+
+        if let Some(token) = self.tokens.get(5) {
+            return Err(UnexpectedToken(token.clone()));
         }
 
-        Ok(Statement::Insert { key, value })
+        Ok(Statement::Insert {
+            table: table.clone(),
+            key: key.clone(),
+            value,
+        })
     }
 
     pub(crate) fn translate(&mut self) -> Result<Statement, ParseError> {
@@ -80,12 +112,11 @@ impl Parser {
                 Token::INSERT => return self.op_insert(),
                 Token::UPDATE => {}
                 Token::DELETE => {}
-                Token::Ident(name) => {}
-                Token::Number(num) => {}
+                _ => return Err(ParseError::UnexpectedToken(token.clone())),
             },
             None => return Err(ParseError::EmptyInput),
         }
 
-        Err(UnexpectedEnd(self.pos))
+        Err(UnexpectedEnd(self.tokens[self.pos].clone()))
     }
 }
