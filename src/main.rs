@@ -1,35 +1,28 @@
 use rust_database::{Database, QueryError, QuerySuccess, Value};
-
-fn main() {
+use std::io;
+use std::io::Write;
+fn main() -> io::Result<()> {
     let db = Database::new();
 
-    let mut tx = db.begin();
-    tx.set("name".to_string(), Value::Text("alice".to_string()));
-
-    tx.commit().unwrap();
-
-    match db.run_query("insert name2 Artemis".to_string()) {
-        Ok(_) => {
-            println!("Query was successfully executed");
+    let mut line = String::new();
+    loop {
+        print!("> ");
+        io::stdout().flush()?;
+        line.clear();
+        if io::stdin().read_line(&mut line)? == 0 {
+            break;
         }
-        Err(e) => {
-            eprintln!("{:#?}", e);
+        let input = line.trim();
+
+        match db.run_query(input.to_string()) {
+            Ok(_) => {
+                println!("Query was successfully executed");
+            }
+            Err(e) => {
+                eprintln!("{:#?}", e);
+            }
         }
     }
-    match db.run_query("select name2".to_string()) {
-        Ok(_) => {
-            println!("Query was successfully executed");
-        }
-        Err(e) => {
-            eprintln!("{:#?}", e);
-        }
-    };
-    match db.run_query("select name".to_string()) {
-        Ok(_) => {
-            println!("Query was successfully executed");
-        }
-        Err(e) => {
-            eprintln!("{:#?}", e);
-        }
-    };
+
+    Ok(())
 }

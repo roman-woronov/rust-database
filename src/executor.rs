@@ -9,8 +9,8 @@ pub enum ExecutionError {
 }
 
 #[derive(Debug)]
-pub enum ExecutionResult {
-    Ok,
+pub enum ExecutionSuccess {
+    Success { rows_affected: u64 },
     Warning(String),
 }
 
@@ -24,9 +24,13 @@ impl Executor {
         Executor { db: Box::new(db) }
     }
 
-    fn exec_select(&self, args: Vec<String>) {
+    fn exec_select(
+        &self,
+        table: &str,
+        args: Vec<String>,
+    ) -> Result<ExecutionSuccess, ExecutionError> {
         for ident in args {
-            match self.db.get(&ident) {
+            match self.db.get(table, &ident) {
                 Some(value) => {
                     print!("{:?}: {:?}\n", ident, value);
                 }
@@ -35,9 +39,10 @@ impl Executor {
                 }
             }
         }
+        Ok(ExecutionSuccess::Success { rows_affected: 0 })
     }
 
-    fn exec_insert(&self, key: String, value: String) -> Result<(), ExecutionError> {
+    fn exec_insert(&self, key: String, value: String) -> Result<ExecutionSuccess, ExecutionError> {
         let mut tx = self.db.begin();
 
         match value.parse::<i64>() {
@@ -45,16 +50,19 @@ impl Executor {
             Err(_) => tx.set(key, Value::Text(value)),
         }
         match tx.commit() {
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(ExecutionSuccess::Success { rows_affected: 1 }),
             Err(e) => Err(ExecutionError::CommitFailed(e)),
         }
     }
 
-    pub(crate) fn execute(&self, statement: Statement) -> Result<ExecutionResult, ExecutionError> {
+    pub(crate) fn execute(&self, statement: Statement) -> Result<ExecutionSuccess, ExecutionError> {
         match statement {
-            Statement::Select { keys } => self.exec_select(keys),
-            Statement::Insert { key, value } => self.exec_insert(key, value)?,
+            Statement::Select { table, keys } => self.exec_select(&table, keys),
+            Statement::Insert {
+                table: _,
+                key,
+                value,
+            } => self.exec_insert(key, value),
         }
-        Ok(ExecutionResult::Ok)
     }
 }

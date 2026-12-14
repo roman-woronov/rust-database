@@ -12,8 +12,8 @@ pub enum ParseError {
 }
 #[derive(Debug)]
 pub enum Statement {
-    Select { keys: Vec<String> },
-    Insert { key: String, value: String },
+    Select { table: String, keys: Vec<String> },
+    Insert { table: String, key: String, value: String },
 }
 
 #[derive(Debug, Clone)]

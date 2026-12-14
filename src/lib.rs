@@ -1,3 +1,4 @@
+mod data_table;
 mod executor;
 mod lexer;
 mod parser;
@@ -5,30 +6,27 @@ mod transaction;
 
 use std::collections::HashMap;
 
-use crate::executor::{ExecutionError, ExecutionResult, Executor};
+use crate::QueryError::TableDoesNotExist;
+use crate::data_table::{DataTable, Value};
+use crate::executor::{ExecutionError, ExecutionSuccess, Executor};
 use crate::lexer::{Lexer, Token, TokenizeError};
 use crate::parser::{ParseError, Parser, Statement};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LockResult, Mutex, MutexGuard};
 
 #[derive(Debug)]
 pub enum QueryError {
     TokenizeError(TokenizeError),
     ParseError(ParseError),
     ExecutionError(ExecutionError),
+    TableDoesNotExist { table_name: String },
 }
 #[derive(Debug)]
 pub enum QuerySuccess {
-    Success, //WIP
+    Success { rows_affected: u64 },
 }
-#[derive(Debug, Clone, PartialEq)]
-pub enum Value {
-    Int(i64),
-    Text(String),
-}
-
 #[derive(Debug, Clone)]
 pub struct Database {
-    data: Arc<Mutex<HashMap<String, (u64, Value)>>>,
+    tables: HashMap<String, Arc<DataTable>>,
 }
 
 impl Default for Database {
@@ -40,32 +38,50 @@ impl Default for Database {
 impl Database {
     pub fn new() -> Database {
         Database {
-            data: Arc::new(Mutex::new(HashMap::new())),
+            tables: Default::default(),
         }
     }
 
-    pub fn insert(&self, key: String, value: Value) {
-        let mut lock = self.data.lock().unwrap();
+    fn get_table(
+        &self,
+        table_name: &str,
+    ) -> Result<MutexGuard<'_, HashMap<String, (u64, Value)>>, QueryError> {
+        let Some(table) = self.tables.get(table_name) else {
+            return Err(TableDoesNotExist {
+                table_name: table_name.to_string(),
+            });
+        };
 
-        let next_version = match lock.get(&key) {
+        Ok(table.data.lock().expect("lock poisoned"))
+    }
+
+    pub fn insert(
+        &self,
+        table_name: &str,
+        key: String,
+        value: Value,
+    ) -> Result<QuerySuccess, QueryError> {
+        let mut table = self.get_table(table_name)?;
+        let next_version = match table.get(&key) {
             Some((v, _)) => v + 1,
             None => 1,
         };
 
-        lock.insert(key, (next_version, value));
+        table.insert(key, (next_version, value));
+        Ok(QuerySuccess::Success { rows_affected: 1 })
     }
 
-    pub fn get(&self, key: &str) -> Option<Value> {
-        self.get_versioned(key).map(|(_, v)| v)
+    pub fn get(&self, table_name: &str, key: &str) -> Option<Value> {
+        self.get_versioned(table_name, key).map(|(_, v)| v)
     }
 
-    pub fn delete(&self, key: &str) {
-        let mut lock = self.data.lock().unwrap();
+    pub fn delete(&self, table_name: &str, key: &str) {
+        let mut lock = self.get_table(table_name).unwrap();
         lock.remove(key);
     }
 
-    pub fn get_versioned(&self, key: &str) -> Option<(u64, Value)> {
-        let lock = self.data.lock().unwrap();
+    pub fn get_versioned(&self, table_name: &str, key: &str) -> Option<(u64, Value)> {
+        let lock = self.get_table(table_name).unwrap();
 
         lock.get(key).cloned()
     }
@@ -80,7 +96,7 @@ impl Database {
                     Ok(statement) => {
                         let executor = Executor::new(self.clone());
                         match executor.execute(statement) {
-                            Ok(_) => Ok(QuerySuccess::Success),
+                            Ok(_) => Ok(QuerySuccess::Success{rows_affected: -1}),
                             Err(error) => Err(QueryError::ExecutionError(error)),
                         }
                     }
@@ -94,7 +110,6 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
-
     use super::*;
 
     fn text(s: &str) -> Value {
