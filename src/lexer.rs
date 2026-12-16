@@ -4,6 +4,11 @@ pub(crate) enum TokenizeError {
     IntOverflow,
     EmptyString,
 }
+#[derive(Debug, PartialEq, Clone)]
+pub enum DataType {
+    Int,
+    Text,
+}
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Token {
@@ -11,10 +16,14 @@ pub enum Token {
     INSERT,
     UPDATE,
     DELETE,
+    Comma,
+    LParen,
+    RParen,
     FROM,
     INTO,
     CREATE,
     TABLE,
+    DataType(DataType),
     Ident(String),
     Number(i64),
 }
@@ -50,6 +59,8 @@ impl Lexer {
             "INTO" => Token::INTO,
             "CREATE" => Token::CREATE,
             "TABLE" => Token::TABLE,
+            "INT" => Token::DataType(DataType::Int),
+            "TEXT" => Token::DataType(DataType::Text),
             _ => Token::Ident(str),
         };
         Ok(token)
@@ -66,6 +77,19 @@ impl Lexer {
 
         for ch in input.chars() {
             match ch {
+                '(' => {
+                    tokens.push(Self::map_token(std::mem::take(&mut current_word))?);
+                    tokens.push(Token::LParen)
+                }
+                ')' => {
+                    tokens.push(Self::map_token(std::mem::take(&mut current_word))?);
+                    tokens.push(Token::RParen)
+                }
+                ',' => {
+                    tokens.push(Self::map_token(std::mem::take(&mut current_word))?);
+                    tokens.push(Token::Comma)
+                }
+
                 ch if ch.is_alphanumeric() || ch == '_' => current_word.push(ch),
 
                 ch if ch.is_whitespace() => {

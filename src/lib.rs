@@ -7,7 +7,7 @@ mod transaction;
 use std::collections::HashMap;
 
 use crate::QueryError::TableDoesNotExist;
-use crate::data_table::{DataTable, Value};
+pub use crate::data_table::{DataTable, Value};
 use crate::executor::{ExecutionError, ExecutionSuccess, Executor};
 use crate::lexer::{Lexer, Token, TokenizeError};
 use crate::parser::{ParseError, Parser, Statement};
@@ -110,8 +110,16 @@ impl Database {
     pub fn run_query(&self, command: String) -> Result<QuerySuccess, QueryError> {
         let tokens = Lexer::tokenize(command)?;
         let statement = Parser::new(tokens).translate()?;
-        Executor::new(self.clone()).execute(statement)?;
-        Ok(QuerySuccess::Success { rows_affected: -1 })
+        let exec = Executor::new(self.clone()).execute(statement)?;
+
+        Ok(QuerySuccess::Success {
+            rows_affected: match exec {
+                ExecutionSuccess::Success {
+                    rows_affected: num,
+                    warnings: _,
+                } => num,
+            },
+        })
     }
 }
 

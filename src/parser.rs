@@ -1,6 +1,7 @@
-use crate::lexer::Token;
 use crate::lexer::Token::Ident;
+use crate::lexer::{DataType, Token};
 use crate::parser::ParseError::{UnexpectedEnd, UnexpectedToken};
+use std::collections::HashMap;
 use std::iter::Peekable;
 use std::vec::IntoIter;
 
@@ -9,7 +10,10 @@ pub enum ParseError {
     UnexpectedToken(Token),
     UnexpectedEnd(Token),
     EmptyInput,
+    OpenClause,
+    DuplicateColumn(String),
 }
+
 #[derive(Debug)]
 pub enum Statement {
     Select {
@@ -20,6 +24,10 @@ pub enum Statement {
         table: String,
         key: String,
         value: String,
+    },
+    CreateTable {
+        table: String,
+        columns: Vec<(String, DataType)>,
     },
 }
 
@@ -105,6 +113,63 @@ impl Parser {
         })
     }
 
+    fn op_create_table(&mut self) -> Result<Statement, ParseError> {
+        let mut idx: usize = 1;
+
+        let mut columns: Vec<(String, DataType)> = Vec::new();
+
+        if self.tokens.get(idx) != Some(&Token::TABLE) {
+            return Err(self.error_at(idx));
+        }
+        idx += 1;
+
+        let Some(Token::Ident(table_name)) = self.tokens.get(idx) else {
+            return Err(self.error_at(idx));
+        };
+        idx += 1;
+
+        if self.tokens.get(idx) != Some(&Token::LParen) {
+            return Err(self.error_at(idx));
+        };
+        idx += 1;
+
+        loop {
+            let Some(Token::Ident(column_name)) = self.tokens.get(idx) else {
+                return Err(self.error_at(idx));
+            };
+
+            if columns.iter().any(|(name, _)| name == column_name) {
+                return Err(ParseError::DuplicateColumn(column_name.to_string()));
+            }
+            idx += 1;
+
+            let Some(Token::DataType(data_type)) = self.tokens.get(idx) else {
+                return Err(self.error_at(idx));
+            };
+
+            columns.push((column_name.to_string(), data_type.clone()));
+
+            idx += 1;
+            if self.tokens.get(idx) == Some(&Token::RParen) {
+                break;
+            }
+
+            if self.tokens.get(idx) != Some(&Token::Comma) {
+                return Err(self.error_at(idx));
+            }
+            idx += 1;
+        }
+
+        if let Some(token) = self.tokens.get(idx + 1) {
+            return Err(UnexpectedToken(token.clone()));
+        }
+
+        Ok(Statement::CreateTable {
+            table: table_name.clone(),
+            columns,
+        })
+    }
+
     pub(crate) fn translate(&mut self) -> Result<Statement, ParseError> {
         match self.tokens.get(0) {
             Some(token) => match token {
@@ -112,6 +177,7 @@ impl Parser {
                 Token::INSERT => return self.op_insert(),
                 Token::UPDATE => {}
                 Token::DELETE => {}
+                Token::CREATE => return self.op_create_table(),
                 _ => return Err(ParseError::UnexpectedToken(token.clone())),
             },
             None => return Err(ParseError::EmptyInput),

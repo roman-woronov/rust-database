@@ -1,4 +1,5 @@
 use crate::data_table::DataTable;
+use crate::lexer::DataType;
 use crate::parser::Statement;
 use crate::transaction::CommitErr;
 use crate::{Database, Value};
@@ -11,8 +12,10 @@ pub enum ExecutionError {
 
 #[derive(Debug)]
 pub enum ExecutionSuccess {
-    Success { rows_affected: u64 },
-    Warning(String),
+    Success {
+        rows_affected: u64,
+        warnings: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -40,7 +43,10 @@ impl Executor {
                 }
             }
         }
-        Ok(ExecutionSuccess::Success { rows_affected: 0 })
+        Ok(ExecutionSuccess::Success {
+            rows_affected: 0,
+            warnings: Vec::new(),
+        })
     }
 
     fn exec_insert(
@@ -56,15 +62,29 @@ impl Executor {
             Err(_) => tx.set(key, Value::Text(value)),
         }
         match tx.commit(table_name) {
-            Ok(_) => Ok(ExecutionSuccess::Success { rows_affected: 1 }),
+            Ok(_) => Ok(ExecutionSuccess::Success {
+                rows_affected: 1,
+                warnings: Vec::new(),
+            }),
             Err(e) => Err(ExecutionError::CommitFailed(e)),
         }
     }
 
+    fn exec_create_table(
+        &self,
+        table_name: String,
+        columns: Vec<(String, DataType)>,
+    ) -> Result<ExecutionSuccess, ExecutionError> {
+        Ok(ExecutionSuccess::Success {
+            rows_affected: 0,
+            warnings: Vec::new(),
+        })
+    }
     pub(crate) fn execute(&self, statement: Statement) -> Result<ExecutionSuccess, ExecutionError> {
         match statement {
             Statement::Select { table, keys } => self.exec_select(&table, keys),
             Statement::Insert { table, key, value } => self.exec_insert(&table, key, value),
+            Statement::CreateTable { table, columns } => self.exec_create_table(table, columns),
         }
     }
 }
