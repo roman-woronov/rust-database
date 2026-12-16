@@ -11,7 +11,7 @@ use crate::data_table::{DataTable, Value};
 use crate::executor::{ExecutionError, ExecutionSuccess, Executor};
 use crate::lexer::{Lexer, Token, TokenizeError};
 use crate::parser::{ParseError, Parser, Statement};
-use std::sync::{Arc, LockResult, Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, LockResult, Mutex, RwLock};
 
 #[derive(Debug)]
 pub enum QueryError {
@@ -60,17 +60,15 @@ impl Database {
         }
     }
 
-    fn get_table(
-        &self,
-        table_name: &str,
-    ) -> Result<MutexGuard<'_, HashMap<String, (u64, Value)>>, QueryError> {
-        let Some(table) = self.tables.get(table_name) else {
+    fn get_table(&self, table_name: &str) -> Result<Arc<DataTable>, QueryError> {
+        let tables = self.tables.read().expect("lock poisoned");
+        let Some(table) = tables.get(table_name) else {
             return Err(TableDoesNotExist {
                 table_name: table_name.to_string(),
             });
         };
 
-        Ok(table.data.lock().expect("lock poisoned"))
+        Ok(Arc::clone(table))
     }
 
     pub fn insert(
@@ -79,13 +77,14 @@ impl Database {
         key: String,
         value: Value,
     ) -> Result<QuerySuccess, QueryError> {
-        let mut table = self.get_table(table_name)?;
-        let next_version = match table.get(&key) {
+        let table = self.get_table(table_name)?;
+        let mut rows = table.data.lock().expect("lock poisoned");
+        let next_version = match rows.get(&key) {
             Some((v, _)) => v + 1,
             None => 1,
         };
 
-        table.insert(key, (next_version, value));
+        rows.insert(key, (next_version, value));
         Ok(QuerySuccess::Success { rows_affected: 1 })
     }
 
@@ -94,16 +93,18 @@ impl Database {
     }
 
     pub fn delete(&self, table_name: &str, key: &str) -> Result<QuerySuccess, QueryError> {
-        let mut lock = self.get_table(table_name)?;
+        let table = self.get_table(table_name)?;
+        let mut rows = table.data.lock().expect("lock poisoned");
 
-        lock.remove(key);
+        rows.remove(key);
         Ok(QuerySuccess::Success { rows_affected: 1 })
     }
 
     pub fn get_versioned(&self, table_name: &str, key: &str) -> Option<(u64, Value)> {
-        let lock = self.get_table(table_name).unwrap();
+        let table = self.get_table(table_name).unwrap();
+        let rows = table.data.lock().expect("lock poisoned");
 
-        lock.get(key).cloned()
+        rows.get(key).cloned()
     }
 
     pub fn run_query(&self, command: String) -> Result<QuerySuccess, QueryError> {
