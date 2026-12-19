@@ -49,7 +49,7 @@ impl Transaction {
 
                 self.reads.entry(key.to_string()).or_insert(seen);
 
-                found.map(|(_, val)| val)
+                found.and_then(|(_, val)| val)
             }
         }
     }

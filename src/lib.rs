@@ -9,9 +9,10 @@ use std::collections::HashMap;
 use crate::QueryError::TableDoesNotExist;
 pub use crate::data_table::{DataTable, Value};
 use crate::executor::{ExecutionError, ExecutionSuccess, Executor};
-use crate::lexer::{Lexer, Token, TokenizeError};
-use crate::parser::{ParseError, Parser, Statement};
-use std::sync::{Arc, LockResult, Mutex, RwLock};
+use crate::lexer::{DataType, Lexer, TokenizeError};
+use crate::parser::{ParseError, Parser};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
 
 #[derive(Debug)]
 pub enum QueryError {
@@ -19,6 +20,7 @@ pub enum QueryError {
     ParseError(ParseError),
     ExecutionError(ExecutionError),
     TableDoesNotExist { table_name: String },
+    TableAlreadyExists { table_name: String },
 }
 
 impl From<TokenizeError> for QueryError {
@@ -40,11 +42,12 @@ impl From<ExecutionError> for QueryError {
 }
 #[derive(Debug)]
 pub enum QuerySuccess {
-    Success { rows_affected: u64 },
+    Success { rows_affected: usize },
 }
 #[derive(Debug, Clone)]
 pub struct Database {
     tables: Arc<RwLock<HashMap<String, Arc<DataTable>>>>,
+    table_count: Arc<AtomicUsize>,
 }
 
 impl Default for Database {
@@ -57,6 +60,7 @@ impl Database {
     pub fn new() -> Database {
         Database {
             tables: Default::default(),
+            table_count: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -84,12 +88,12 @@ impl Database {
             None => 1,
         };
 
-        rows.insert(key, (next_version, value));
+        rows.insert(key, (next_version, Some(value)));
         Ok(QuerySuccess::Success { rows_affected: 1 })
     }
 
     pub fn get(&self, table_name: &str, key: &str) -> Option<Value> {
-        self.get_versioned(table_name, key).map(|(_, v)| v)
+        self.get_versioned(table_name, key).and_then(|(_, v)| v)
     }
 
     pub fn delete(&self, table_name: &str, key: &str) -> Result<QuerySuccess, QueryError> {
@@ -100,11 +104,33 @@ impl Database {
         Ok(QuerySuccess::Success { rows_affected: 1 })
     }
 
-    pub fn get_versioned(&self, table_name: &str, key: &str) -> Option<(u64, Value)> {
+    pub fn get_versioned(&self, table_name: &str, key: &str) -> Option<(u64, Option<Value>)> {
         let table = self.get_table(table_name).unwrap();
         let rows = table.data.lock().expect("lock poisoned");
 
         rows.get(key).cloned()
+    }
+
+    fn create_table(
+        &self,
+        table_name: &str,
+        columns: Vec<(String, DataType)>,
+    ) -> Result<QuerySuccess, QueryError> {
+        let mut lock = self.tables.write().expect("lock poisoned");
+        if lock.get(table_name).is_some() {
+            return Err(QueryError::TableAlreadyExists {
+                table_name: table_name.to_string(),
+            });
+        } else {
+            let data_table = DataTable::new(
+                table_name.to_string(),
+                self.table_count.fetch_add(1, Ordering::Relaxed),
+                columns,
+            );
+            lock.insert(table_name.to_string(), Arc::new(data_table));
+        }
+
+        Ok(QuerySuccess::Success { rows_affected: 0 })
     }
 
     pub fn run_query(&self, command: String) -> Result<QuerySuccess, QueryError> {

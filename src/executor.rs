@@ -2,18 +2,20 @@ use crate::data_table::DataTable;
 use crate::lexer::DataType;
 use crate::parser::Statement;
 use crate::transaction::CommitErr;
-use crate::{Database, Value};
+use crate::{Database, QueryError, Value};
 use std::num::ParseIntError;
 
 #[derive(Debug)]
 pub enum ExecutionError {
     CommitFailed(CommitErr),
+    // Boxed because QueryError already contains ExecutionError.
+    Query(Box<QueryError>),
 }
 
 #[derive(Debug)]
 pub enum ExecutionSuccess {
     Success {
-        rows_affected: u64,
+        rows_affected: usize,
         warnings: Vec<String>,
     },
 }
@@ -75,10 +77,13 @@ impl Executor {
         table_name: String,
         columns: Vec<(String, DataType)>,
     ) -> Result<ExecutionSuccess, ExecutionError> {
-        Ok(ExecutionSuccess::Success {
-            rows_affected: 0,
-            warnings: Vec::new(),
-        })
+        match self.db.create_table(&table_name, columns) {
+            Ok(_) => Ok(ExecutionSuccess::Success {
+                rows_affected: 0,
+                warnings: Vec::new(),
+            }),
+            Err(e) => Err(ExecutionError::Query(Box::new(e))),
+        }
     }
     pub(crate) fn execute(&self, statement: Statement) -> Result<ExecutionSuccess, ExecutionError> {
         match statement {
